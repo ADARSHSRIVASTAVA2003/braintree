@@ -1,0 +1,69 @@
+{
+  "info": {
+    "name": "Braintree Test API",
+    "description": "Collection for testing the Braintree Node/Express backend endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4747",
+      "type": "string"
+    },
+    {
+      "key": "payment_method_nonce",
+      "value": "fake-valid-nonce",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Hello",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/hello",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "hello"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Client Token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/client_token",
+          "host": ["{{baseUrl}}"],
+          "path": ["client_token"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Checkout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"payment_method_nonce\": \"{{payment_method_nonce}}\",\n  \"amount\": \"10.00\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/checkout",
+          "host": ["{{baseUrl}}"],
+          "path": ["checkout"]
+        }
+      },
+      "response": []
+    }
+  ]
+}

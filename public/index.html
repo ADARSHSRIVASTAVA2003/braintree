@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Braintree Test</title>
+  <script src="https://js.braintreegateway.com/web/dropin/1.46.1/js/dropin.min.js"></script>
+  <script src="https://pay.google.com/gp/p/js/pay.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="page">
+  <h1>Checkout</h1>
+
+  <fieldset id="plan-selector" class="plan-selector">
+    <legend>Choose a plan</legend>
+    <label class="plan-option">
+      <input type="radio" name="plan" value="onetime" checked>
+      <span>One-time payment &mdash; $10.00</span>
+    </label>
+    <label class="plan-option">
+      <input type="radio" name="plan" value="monthly">
+      <span>Monthly subscription &mdash; $9.99/mo</span>
+    </label>
+    <label class="plan-option">
+      <input type="radio" name="plan" value="yearly">
+      <span>Yearly subscription &mdash; $99.99/yr</span>
+    </label>
+  </fieldset>
+
+  <button id="pay-button" class="button button--small button--green">Pay $10.00</button>
+
+  <form id="billing-form" style="display: none;">
+    <h3>Billing Details</h3>
+    <div>
+      <label for="billing-first-name">First Name</label>
+      <input type="text" id="billing-first-name" required>
+    </div>
+    <div>
+      <label for="billing-last-name">Last Name</label>
+      <input type="text" id="billing-last-name" required>
+    </div>
+    <div>
+      <label for="billing-email">Email</label>
+      <input type="email" id="billing-email" required>
+    </div>
+    <div>
+      <label for="billing-street">Street Address</label>
+      <input type="text" id="billing-street" required>
+    </div>
+    <div>
+      <label for="billing-city">City</label>
+      <input type="text" id="billing-city" required>
+    </div>
+    <div>
+      <label for="billing-state">State/Region</label>
+      <input type="text" id="billing-state" required>
+    </div>
+    <div>
+      <label for="billing-zip">Zip/Postal Code</label>
+      <input type="text" id="billing-zip" required>
+    </div>
+    <div>
+      <label for="billing-country">Country Code (e.g. US)</label>
+      <input type="text" id="billing-country" maxlength="2" required>
+    </div>
+  </form>
+
+  <div id="dropin-container" style="display: none;"></div>
+  <button id="submit-button" class="button button--small button--green" style="display: none;" disabled>Submit Payment</button>
+  <div id="result"></div>
+</div>
+
+  <script type="text/javascript">
+    const PLAN_PRICES = {
+      onetime: '10.00',
+      monthly: '9.99',
+      yearly: '99.99'
+    };
+    const PLAN_LABELS = {
+      onetime: 'Pay $10.00',
+      monthly: 'Subscribe Monthly - $9.99/mo',
+      yearly: 'Subscribe Yearly - $99.99/yr'
+    };
+
+    const payButton = document.getElementById('pay-button');
+    const billingForm = document.getElementById('billing-form');
+    const dropinContainer = document.getElementById('dropin-container');
+    const submitButton = document.getElementById('submit-button');
+    const resultEl = document.getElementById('result');
+    const planInputs = document.querySelectorAll('input[name="plan"]');
+
+    function getSelectedPlan() {
+      return document.querySelector('input[name="plan"]:checked').value;
+    }
+
+    planInputs.forEach(input => {
+      input.addEventListener('change', () => {
+        payButton.textContent = PLAN_LABELS[getSelectedPlan()];
+      });
+    });
+
+    payButton.addEventListener('click', () => {
+      const selectedPlan = getSelectedPlan();
+      document.getElementById('plan-selector').style.display = 'none';
+      payButton.style.display = 'none';
+      billingForm.style.display = 'block';
+      dropinContainer.style.display = 'block';
+      submitButton.style.display = 'inline-block';
+
+      fetch('/client_token')
+        .then(res => res.text())
+        .then(clientToken => {
+          braintree.dropin.create({
+            authorization: clientToken,
+            container: '#dropin-container',
+            card: {
+              cardholderName: {
+                required: true
+              }
+            },
+            googlePay: {
+              merchantId: 'merchant-id-from-google',
+              transactionInfo: {
+                totalPriceStatus: 'FINAL',
+                totalPrice: PLAN_PRICES[selectedPlan],
+                currencyCode: 'USD'
+              }
+            }
+          }, (error, dropinInstance) => {
+            if (error) {
+              console.error(error);
+              resultEl.textContent = 'Error loading payment form: ' + error.message;
+              return;
+            }
+          let methods = clientToken.enabledPaymentMethods
+          console.log('Enabled payment methods:', methods);
+            submitButton.removeAttribute('disabled');
+
+            submitButton.addEventListener('click', () => {
+              if (!billingForm.checkValidity()) {
+                billingForm.reportValidity();
+                return;
+              }
+
+              submitButton.setAttribute('disabled', true);
+              resultEl.textContent = 'Processing...';
+
+              dropinInstance.requestPaymentMethod((error, payload) => {
+                if (error) {
+                  console.error(error);
+                  resultEl.textContent = 'Error: ' + error.message;
+                  submitButton.removeAttribute('disabled');
+                  return;
+                }
+
+                const customer = {
+                  firstName: document.getElementById('billing-first-name').value,
+                  lastName: document.getElementById('billing-last-name').value,
+                  email: document.getElementById('billing-email').value
+                };
+                const billing_address = {
+                  streetAddress: document.getElementById('billing-street').value,
+                  locality: document.getElementById('billing-city').value,
+                  region: document.getElementById('billing-state').value,
+                  postalCode: document.getElementById('billing-zip').value,
+                  countryCodeAlpha2: document.getElementById('billing-country').value
+                };
+
+                const isSubscription = selectedPlan !== 'onetime';
+                const endpoint = isSubscription ? '/subscribe' : '/checkout';
+              
+                const body = isSubscription
+                  ? { payment_method_nonce: payload.nonce, plan: selectedPlan, customer, billing_address }
+                  : { payment_method_nonce: payload.nonce, amount: PLAN_PRICES[selectedPlan], customer, billing_address };
+
+                fetch(endpoint, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(body)
+                })
+                  .then(res => res.json())
+                  .then(data => {
+                    if (data.success) {
+                      if (isSubscription) {
+                        resultEl.textContent = 'Subscription started! Subscription ID: ' + data.subscription.id;
+                      } else {
+                        resultEl.textContent = 'Payment successful! Transaction ID: ' + data.transaction.id;
+                      }
+                    } else {
+                      resultEl.textContent = (isSubscription ? 'Subscription failed: ' : 'Payment failed: ') + (data.message || data.error);
+                      submitButton.removeAttribute('disabled');
+                    }
+                  })
+                  .catch(err => {
+                    resultEl.textContent = 'Error: ' + err.message;
+                    submitButton.removeAttribute('disabled');
+                  });
+              });
+            });
+          });
+        })
+        .catch(err => {
+          resultEl.textContent = 'Error fetching client token: ' + err.message;
+        });
+    });
+  </script>
+</body>
+</html>
